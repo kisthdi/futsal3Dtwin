@@ -1,0 +1,21 @@
+__pycache__/
+*.pyc
+*.log
+Runner/runner_config.json
+Runner/matches.json
+# data and generated outputs stay outside git
+Video/
+Reconstruction/cache/
+Reconstruction/export/
+Reconstruction/tracks/
+Reconstruction/tables/
+Reconstruction/pose/
+Reconstruction/runs/
+Reconstruction/qa/
+body_models/
+UnrealProject/*/Content/*
+!UnrealProject/*/Content/PythonScripts/
+UnrealProject/*/Binaries/
+UnrealProject/*/Intermediate/
+UnrealProject/*/Saved/
+UnrealProject/*/DerivedDataCache/

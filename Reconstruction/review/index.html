@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Label Review</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700;800&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<style>
+/* One question at a time, thumb-sized answers at the bottom, progress always visible. Keyboard: 1 / 2 / 3, arrows to move. */
+:root{color-scheme:dark;--bg:#0a0f1c;--card:#131c31;--line:#26324f;--text:#eef3ff;--dim:#93a1c2;--ok:#35e39b;--bad:#ff5a64;--maybe:#ffc83d;--accent:#3aa0ff}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:Barlow,system-ui,sans-serif}
+body{display:flex;justify-content:center}
+.app{width:100%;max-width:560px;height:100%;display:flex;flex-direction:column;padding:12px 16px 16px;gap:10px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.seg{display:flex;gap:4px;background:var(--card);padding:4px;border-radius:12px;border:1px solid var(--line)}
+.seg button{border:0;background:none;color:var(--dim);font:700 14px "Barlow Condensed",sans-serif;letter-spacing:.6px;text-transform:uppercase;padding:8px 12px;border-radius:9px;cursor:pointer}
+.seg button.on{background:var(--accent);color:#fff}
+.prog{height:8px;border-radius:99px;background:var(--card);overflow:hidden}.prog i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--ok))}
+.meta{display:flex;justify-content:space-between;font-size:13px;color:var(--dim)}
+.q{font-weight:800;font-size:19px;line-height:1.25}
+.help{font-size:13px;color:var(--dim);line-height:1.4}
+.media{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#000;border-radius:16px;overflow:hidden;border:1px solid var(--line)}
+.media img,.media video{max-width:100%;max-height:100%;display:block}
+.media img{cursor:crosshair}
+.vt{position:absolute;top:10px;left:10px;display:flex;gap:4px;z-index:2;background:rgba(10,15,28,.8);padding:4px;border-radius:10px}
+.vt button{border:0;background:none;color:var(--dim);font:700 13px "Barlow Condensed",sans-serif;letter-spacing:.6px;text-transform:uppercase;padding:6px 10px;border-radius:7px;cursor:pointer}
+.vt button.on{background:var(--accent);color:#fff}
+.dot{position:absolute;width:18px;height:18px;border-radius:50%;border:3px solid var(--bad);transform:translate(-50%,-50%);pointer-events:none;display:none}
+.ans{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.ans button{padding:16px 6px;border-radius:14px;border:2px solid var(--line);background:var(--card);color:var(--text);font:800 16px Barlow,sans-serif;cursor:pointer}
+.ans button:focus-visible,.seg button:focus-visible,.nav button:focus-visible{outline:2px solid var(--maybe);outline-offset:2px}
+.ans .ok{border-color:#1f6b4c}.ans .bad{border-color:#7a2a33}.ans .mb{border-color:#6b5520}
+.ans button.sel{background:#223055;border-width:3px}
+.nav{display:flex;gap:8px}.nav button{flex:1;padding:10px;border-radius:12px;border:1px solid var(--line);background:none;color:var(--dim);font:700 14px Barlow,sans-serif;cursor:pointer}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1e2a47;padding:10px 16px;border-radius:12px;font-size:14px;display:none}
+.done{text-align:center;padding:30px 10px}
+.done b{display:block;font-size:40px;margin-bottom:8px}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><div class="seg" id="modes"><button data-m="body" class="on">Body &amp; head</button><button data-m="killer">Killer passes</button><button data-m="scan">Scan</button></div><span class="help" id="count"></span></div>
+  <div class="prog"><i id="bar" style="width:0"></i></div>
+  <div class="q" id="q"></div>
+  <div class="help" id="help"></div>
+  <div class="media" id="media"></div>
+  <div class="ans" id="ans"></div>
+  <div class="nav"><button id="prev">← Back</button><button id="skip">Next unanswered →</button></div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const $ = id => document.getElementById(id);
+let S = null, L = {}, mode = 'body', stage = 'body', bodyAns = null, idx = 0, pendingWrong = false, pendingView = false;
+const TURN = {q: 'Does the YELLOW arrow point where his HEAD faces?', help: 'Yellow = head, blue = chest. If they point different ways, that is the head turn we estimated. Judge only whether the yellow arrow looks right (within about 45°).',
+  a: [['ok','✓ Correct','ok'],['bad','✗ Wrong','bad'],['unsure','? Can\'t tell','mb']]};
+const Q = {
+  body: {q: 'Does the BLUE arrow point where his CHEST faces?', help: 'Judge the shirt and shoulders, not the head or legs. Close enough = within about 45°. The clip ends on the judged frame.',
+    a: [['ok','✓ Correct','ok'],['bad','✗ Wrong','bad'],['unsure','? Can\'t tell','mb']]},
+  head: {q: 'Is the yellow arrow where the player is looking (his nose / face direction)?',
+    help: 'Watch the clip (it ends on the judged frame with the arrow). Judge the head, not the body. If it is wrong, tap "Wrong", then tap a spot on the picture in the direction he is really facing (near head height). Close enough = within about 30°.',
+    a: [['ok','✓ Correct','ok'],['bad','✗ Wrong','bad'],['unsure','? Can\'t tell','mb']]},
+  killer: {q: 'Is this a real killer option: a pass that breaks the defensive line and creates a real chance?',
+    help: 'The ringed player has the ball. Orange dashed line = an option he did not play; green arrow = the pass he played. Watch until the KEY MOMENT.',
+    a: [['yes','✓ Yes','ok'],['no','✗ No','bad'],['unsure','? Not sure','mb']]},
+  scan: {q: 'At the KEY MOMENT, was a killer pass on for the ringed player?',
+    help: 'Killer pass = a pass that breaks the defensive line and creates a real chance. The clip freezes on the KEY MOMENT; numbers are the teammates\' bibs. Judge whether the pass was on, not whether it was played.',
+    a: [['yes','✓ Yes','ok'],['no','✗ No','bad'],['unsure','? Not sure','mb']]}};
+let scanAns = null;
+async function load(){ S = await (await fetch('samples.json')).json(); S.scan = await (await fetch('api/scan_samples')).json(); L = await (await fetch('api/labels')).json(); const m = new URLSearchParams(location.search).get('mode'); if(m && S[m]) mode = m; jumpUnanswered(); render() }
+function list(){ return S[mode] }
+function jumpUnanswered(){ const i = list().findIndex(s => !L[s.id]); idx = i < 0 ? list().length - 1 : i }
+function render(keep){
+  const X = list(), s = X[idx], n = X.filter(x => L[x.id]).length; if(!keep){ pendingWrong = false; pendingView = false; if(mode === 'scan') stage = 'body' }
+  $('count').textContent = `${n} / ${X.length}`; $('bar').style.width = (100*n/X.length) + '%';
+  document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', b.dataset.m === mode));
+  if(n === X.length && !s){ return }
+  const QQ = (mode === 'body' && stage === 'turn') ? TURN : (mode === 'scan' && stage === 'to') ? {q: 'To which teammate? (bib number)', help: 'If more than one, pick the best one.', a: [...s.mates.map(n => [n, n, 'ok']), ['unsure', '?', 'mb']]} : Q[mode]; $('q').textContent = `${idx+1}. ${QQ.q}`; $('help').textContent = QQ.help;
+  const lab = L[s.id]; const m = $('media');
+  if(mode === 'head' || mode === 'body'){ const clip = s.clip && !pendingView;
+    m.innerHTML = (s.clip ? `<div class="vt"><button id="vClip" class="${clip ? 'on' : ''}">Clip</button><button id="vFrame" class="${clip ? '' : 'on'}">Frame</button></div>` : '') +
+      (clip ? `<video src="${s.clip}" autoplay muted playsinline loop></video>` : `<img id="img" src="${s.img}" alt="Player crop with estimated head direction"><div class="dot" id="dot"></div>`);
+    if(s.clip){ $('vClip').onclick = () => { pendingView = false; render(true) }; $('vFrame').onclick = () => { pendingView = true; render(true) } }
+    if(!clip) {
+    $('img').onclick = e => { if(!pendingWrong) return; const r = e.target.getBoundingClientRect(), sx = e.target.naturalWidth/r.width, sy = e.target.naturalHeight/r.height;
+      const click = [(e.clientX - r.left)*sx, (e.clientY - r.top)*sy]; const d = $('dot'); d.style.left = (e.clientX - m.getBoundingClientRect().left) + 'px'; d.style.top = (e.clientY - m.getBoundingClientRect().top) + 'px'; d.style.display = 'block';
+      save('bad', click) } } }
+  else m.innerHTML = `<video src="${s.video}" autoplay muted playsinline controls loop></video>`;
+  $('ans').style.gridTemplateColumns = QQ.a.length > 3 ? 'repeat(5,1fr)' : '1fr 1fr 1fr';
+  $('ans').innerHTML = QQ.a.map(([k,l,c]) => `<button class="${c} ${lab && (stage === 'turn' ? (lab.head ?? lab.turn) : stage === 'to' ? lab.to : lab.answer) === k ? 'sel' : ''}" data-k="${k}">${l}</button>`).join('');
+  $('ans').querySelectorAll('button').forEach(b => b.onclick = () => answer(b.dataset.k));
+}
+function answer(k){
+  if(mode === 'scan' && stage === 'to'){ stage = 'body'; save(scanAns, null, false, null, k); return }
+  if(mode === 'scan' && k === 'yes'){ scanAns = k; stage = 'to'; render(true); return }
+  if(mode === 'body' && stage === 'turn'){ stage = 'body'; save(bodyAns.k, null, false, k); return }      // second question: head arrow
+  if(mode === 'body'){ save(k); return }                                                                // body arrow only (faces are blurred: no head question)
+  if(mode === 'head' && k === 'bad'){ toast('Now tap where he is really looking on the frame (or Next to skip)'); save('bad', null, true); return } save(k) }
+function showNextQ(){ const b = document.createElement('button'); b.textContent = 'Next question →'; b.className = 'mb'; b.onclick = () => { stage = 'turn'; pendingWrong = false; render(true) }; $('ans').appendChild(b) }
+async function save(k, click, stay, turn, to){ const s = list()[idx];
+  const r = await (await fetch('api/label', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:s.id, type:mode, answer:k, click, turn, to})})).json();
+  L[s.id] = r; if(r.error_deg != null) toast(`Saved · our arrow was off by ${Math.abs(r.error_deg).toFixed(0)}°`);
+  if(stay){ pendingWrong = true; pendingView = true; render(true); return }
+  if(idx < list().length - 1) idx++; render() }
+function toast(t){ const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(e._t); e._t = setTimeout(() => e.style.display = 'none', 2200) }
+$('prev').onclick = () => { if(idx > 0){ idx--; render() } };
+$('skip').onclick = () => { const i = list().findIndex((s,j) => j > idx && !L[s.id]); idx = i < 0 ? Math.min(list().length-1, idx+1) : i; render() };
+document.querySelectorAll('#modes button').forEach(b => b.onclick = () => { mode = b.dataset.m; stage = 'body'; jumpUnanswered(); render() });
+addEventListener('keydown', e => { if(mode === 'scan' && stage === 'to') return; const keys = ((mode === 'body' && stage === 'turn') ? TURN : Q[mode]).a.map(a => a[0]); if(['1','2','3'].includes(e.key)) answer(keys[+e.key-1]); if(e.key === 'ArrowLeft') $('prev').click(); if(e.key === 'ArrowRight') $('skip').click() });
+load();
+</script>
+</body>
+</html>
