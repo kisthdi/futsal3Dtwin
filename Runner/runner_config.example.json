@@ -1,0 +1,7 @@
+{
+  "python_base": "python3",
+  "python_hmr2": "~/anaconda3/envs/hmr2/bin/python",
+  "unreal_cmd": "UnrealEditor-Cmd",
+  "gpu_host": "gpu-server",
+  "refine_tag": "s3"
+}
